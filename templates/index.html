@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Zoznam osôb — Flask + MySQL</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<div class="container">
+    <h1>Zoznam osôb</h1>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, msg in messages %}
+                <div class="alert {{ 'alert-success' if category == 'success' else 'alert-error' }}" role="status">
+                    {{ msg }}
+                </div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    {% if db_error %}
+        <div class="alert alert-error" role="alert">{{ db_error }}</div>
+    {% endif %}
+
+    {% if validation_errors %}
+        <div class="alert alert-error" role="alert">
+            <ul>
+                {% for err in validation_errors %}
+                    <li>{{ err }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+    {% endif %}
+
+    <section class="panel" aria-labelledby="form-title">
+        <h2 id="form-title">{{ 'Upraviť osobu' if is_editing else 'Pridať novú osobu' }}</h2>
+        <form method="POST" action="{{ url_for('index', pohlavie=pohlavie_filter, q=search) }}">
+            <input type="hidden" name="action" value="{{ 'update' if is_editing else 'create' }}">
+            {% if is_editing %}
+                <input type="hidden" name="id" value="{{ form_data.id }}">
+            {% endif %}
+
+            <div class="form-grid">
+                <div>
+                    <label for="meno">Meno *</label>
+                    <input id="meno" name="meno" type="text" required maxlength="100" value="{{ form_data.meno }}">
+                </div>
+                <div>
+                    <label for="priezvisko">Priezvisko *</label>
+                    <input id="priezvisko" name="priezvisko" type="text" required maxlength="100" value="{{ form_data.priezvisko }}">
+                </div>
+                <div>
+                    <label for="pohlavie">Pohlavie *</label>
+                    <select id="pohlavie" name="pohlavie">
+                        <option value="M" {{ 'selected' if form_data.pohlavie == 'M' else '' }}>Muži (M)</option>
+                        <option value="Z" {{ 'selected' if form_data.pohlavie == 'Z' else '' }}>Ženy (Z)</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="dat_nar">Dátum narodenia</label>
+                    <input id="dat_nar" name="dat_nar" type="date" value="{{ form_data.dat_nar }}">
+                </div>
+                <div>
+                    <label for="vyska">Výška (cm)</label>
+                    <input id="vyska" name="vyska" type="number" step="0.1" min="0.1" max="300" value="{{ form_data.vyska }}">
+                </div>
+                <div>
+                    <label for="vaha">Váha (kg)</label>
+                    <input id="vaha" name="vaha" type="number" step="0.1" min="0.1" max="500" value="{{ form_data.vaha }}">
+                </div>
+            </div>
+
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">
+                    {{ 'Uložiť zmeny' if is_editing else 'Pridať záznam' }}
+                </button>
+                {% if is_editing %}
+                    <a href="{{ url_for('index', pohlavie=pohlavie_filter, q=search) }}" class="btn btn-secondary">Zrušiť úpravu</a>
+                {% endif %}
+            </div>
+        </form>
+    </section>
+
+    <div class="toolbar">
+        <form method="GET" action="{{ url_for('index') }}" class="filter-controls" aria-label="Filter osôb">
+            <label for="filter-pohlavie" class="inline-label">Filter:</label>
+            <select id="filter-pohlavie" name="pohlavie" onchange="this.form.submit()">
+                <option value="M" {{ 'selected' if pohlavie_filter == 'M' else '' }}>Muži</option>
+                <option value="Z" {{ 'selected' if pohlavie_filter == 'Z' else '' }}>Ženy</option>
+                <option value="ALL" {{ 'selected' if pohlavie_filter == 'ALL' else '' }}>Všetci</option>
+            </select>
+
+            <input type="search" name="q" placeholder="Hľadať meno / priezvisko..." value="{{ search }}" aria-label="Hľadať meno alebo priezvisko">
+            <button type="submit" class="btn btn-secondary">Filtrovať</button>
+        </form>
+    </div>
+
+    <div class="table-wrapper">
+        <table>
+            <thead>
+                <tr>
+                    <th>Meno</th>
+                    <th>Priezvisko</th>
+                    <th>Dátum narodenia</th>
+                    <th>Výška (cm)</th>
+                    <th>Váha (kg)</th>
+                    <th>Akcie</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% if osoby %}
+                    {% for o in osoby %}
+                        <tr>
+                            <td><strong>{{ o.meno }}</strong></td>
+                            <td>{{ o.priezvisko }}</td>
+                            <td>
+                                {% if o.dat_nar_fmt %}
+                                    {{ o.dat_nar_fmt }}
+                                {% else %}
+                                    <span class="empty-val">Neuvedený</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if o.vyska is not none %}
+                                    {{ o.vyska }}
+                                {% else %}
+                                    <span class="empty-val">Neuvedená</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if o.vaha is not none %}
+                                    {{ o.vaha }}
+                                {% else %}
+                                    <span class="empty-val">Neuvedená</span>
+                                {% endif %}
+                            </td>
+                            <td class="actions-cell">
+                                <a class="btn btn-edit" href="{{ url_for('index', pohlavie=pohlavie_filter, q=search, edit=o.id) }}">Upraviť</a>
+                                <form method="POST" action="{{ url_for('index', pohlavie=pohlavie_filter, q=search) }}" onsubmit="return confirm('Naozaj chcete zmazať tento záznam?');">
+                                    <input type="hidden" name="action" value="delete">
+                                    <input type="hidden" name="id" value="{{ o.id }}">
+                                    <button type="submit" class="btn btn-danger">Zmazať</button>
+                                </form>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                {% else %}
+                    <tr>
+                        <td colspan="6" class="empty-state">Žiadne záznamy nezodpovedajú zvolenému filtru.</td>
+                    </tr>
+                {% endif %}
+            </tbody>
+        </table>
+    </div>
+</div>
+</body>
+</html>
